@@ -1,0 +1,170 @@
+.monthly-report-body {
+    padding: 20px;
+}
+
+.monthly-report {
+    width: min(100%, 1200px);
+    max-width: 1200px;
+}
+
+.report-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.report-actions form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+}
+
+.report-actions form p,
+.report-actions p {
+    margin: 0;
+}
+
+.report-page {
+    margin: 0 auto 24px;
+    padding: 24px;
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid #dce3ea;
+    border-radius: 8px;
+    box-shadow: 0 8px 28px rgb(24 39 55 / 7%);
+}
+
+.report-heading {
+    display: grid;
+    grid-template-columns: 72px 1fr auto;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 18px;
+}
+
+.olive-mark {
+    width: 64px;
+    height: 64px;
+}
+
+.report-brand {
+    font-size: 1.1rem;
+}
+
+.brand-name {
+    margin-bottom: 4px;
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+.report-brand small {
+    display: block;
+    margin-top: 4px;
+    color: #5b6670;
+}
+
+.report-period {
+    align-self: end;
+    padding-bottom: 4px;
+}
+
+.report-legend {
+    margin: 0 0 7px;
+    font-size: .78rem;
+    color: #46515a;
+}
+
+.report-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    color: #111;
+    text-align: center;
+    font-size: 10px;
+}
+
+.report-table th,
+.report-table td {
+    height: 22px;
+    padding: 3px 2px;
+    border: 1px solid #282828;
+    line-height: 1.15;
+    white-space: normal;
+}
+
+.report-table th {
+    background: #fff;
+    font-weight: 500;
+}
+
+.report-table .col-number { width: 4%; }
+.report-table .col-name { width: 17%; }
+.report-table .col-day { width: 6.3%; }
+.report-table .col-observation { width: 16%; }
+
+.report-table .employee-name,
+.report-table .observation-cell {
+    text-align: left;
+    padding-left: 5px;
+}
+
+.report-table .time-cell {
+    white-space: nowrap;
+    font-size: 9px;
+}
+
+@media (max-width: 700px) {
+    .monthly-report-body { padding: 10px; }
+    .report-page { padding: 14px 8px; overflow-x: auto; }
+    .report-heading { grid-template-columns: 48px 1fr; gap: 10px; }
+    .olive-mark { width: 46px; height: 46px; }
+    .report-period { grid-column: 1 / -1; }
+    .report-table { min-width: 900px; }
+}
+
+@page {
+    size: A4 landscape;
+    margin: 7mm;
+}
+
+@media print {
+    :root { background: #fff; }
+    .monthly-report-body { padding: 0; background: #fff; }
+    .monthly-report { width: 100%; max-width: none; margin: 0; padding: 0; border: 0; box-shadow: none; }
+    .report-actions { display: none !important; }
+    .report-page {
+        width: 100%;
+        max-width: none;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        overflow: visible;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        break-after: page;
+        page-break-after: always;
+    }
+    .report-page:last-child { break-after: auto; page-break-after: auto; }
+    .report-heading { grid-template-columns: 60px 1fr auto; gap: 14px; margin-bottom: 12px; }
+    .olive-mark { width: 56px; height: 56px; }
+    .report-brand { font-size: 10pt; }
+    .brand-name { font-size: 12pt; }
+    .report-legend { margin-bottom: 5px; font-size: 7pt; }
+    .report-table {
+        width: 96%;
+        max-width: 100%;
+        margin-inline: auto;
+        font-size: 7pt;
+    }
+    .report-table th, .report-table td { height: 18px; padding: 1.5px 1px; }
+    .report-table .time-cell { font-size: 5.8pt; }
+}
+
+.absent-cell { font-weight: 700; text-align: center; }
+
+.report-table .observation-cell { font-size: 8px; line-height: 1.25; vertical-align: top; }
