@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/app/auth.php';
+require_once dirname(__DIR__) . '/app/holidays.php';
 
 start_app_session();
 $user = current_user();
@@ -39,6 +40,9 @@ $spanishMonths = [
     'September' => 'septiembre', 'October' => 'octubre', 'November' => 'noviembre', 'December' => 'diciembre',
 ];
 $monthName = $spanishMonths[$firstDay->format('F')] . ' ' . $firstDay->format('Y');
+
+// Feriados del mes (API + caché en base). Un feriado sin fichaje se muestra como "F", nunca como ausente.
+$holidays = holidays_for_range($monthStart, $monthEnd);
 
 try {
     $statement = database_connection()->prepare(
@@ -125,11 +129,16 @@ if ($reportPages === []) {
 
 $todayText = (new DateTimeImmutable('today'))->format('Y-m-d');
 // Ausente: día laborable ya pasado, sin ninguna marca, desde que el empleado fue dado de alta.
-function month_cell_text(?array $day, string $date, array $employee, string $todayText): string
+// Si el día es feriado y no hay fichaje no es una ausencia: se muestra como feriado.
+function month_cell_text(?array $day, string $date, array $employee, string $todayText, array $holidays = []): string
 {
     $entry = $day === null ? '' : format_month_clock($day['entry']);
     $exit = $day === null ? '' : format_month_clock($day['exit']);
     if ($entry === '' && $exit === '') {
+        if (isset($holidays[$date])) {
+            return 'Feriado';
+        }
+
         return $date < $todayText && $date >= $employee['created'] ? 'A' : '';
     }
 
@@ -174,7 +183,7 @@ if (($_GET['export'] ?? null) === 'csv') {
             $entry = $day === null ? '' : format_month_clock($day['entry']);
             $exit = $day === null ? '' : format_month_clock($day['exit']);
             $row[] = $entry === '' && $exit === ''
-                ? month_cell_text(null, $date->format('Y-m-d'), $employee, $todayText)
+                ? month_cell_text(null, $date->format('Y-m-d'), $employee, $todayText, $holidays)
                 : ($entry !== '' ? $entry : '—') . ' / ' . ($exit !== '' ? $exit : '—');
         }
         $row[] = observation_text($observations[$employeeId] ?? [], $monthStart, $monthEnd);
@@ -242,7 +251,16 @@ if (($_GET['export'] ?? null) === 'csv') {
                     </div>
                 </header>
 
-                <p class="report-legend">Cada casillero muestra entrada / salida; A = ausente (sin fichaje). Las observaciones salen de las justificaciones cargadas por administración.</p>
+                <?php
+                    $pageHolidays = [];
+                    foreach ($pageDates as $legendDate) {
+                        $legendKey = $legendDate->format('Y-m-d');
+                        if (isset($holidays[$legendKey])) {
+                            $pageHolidays[] = $legendDate->format('d/m') . ' ' . $holidays[$legendKey];
+                        }
+                    }
+                ?>
+                <p class="report-legend">Cada casillero muestra entrada / salida; A = ausente (sin fichaje); Feriado = no cuenta como ausencia ni descuenta horas. Las observaciones salen de las justificaciones cargadas por administración.<?php if ($pageHolidays !== []): ?> <strong>Feriados:</strong> <?= escape_html(implode(' · ', $pageHolidays)) ?>.<?php endif; ?></p>
 
                 <table class="report-table">
                     <colgroup>
@@ -257,14 +275,14 @@ if (($_GET['export'] ?? null) === 'csv') {
                             <th rowspan="2">Nombre Apellido</th>
                             <?php for ($column = 0; $column < 10; $column++): ?>
                                 <?php $date = $pageDates[$column] ?? null; ?>
-                                <th><?= $date === null ? '' : escape_html($weekdayNames[(int) $date->format('N')]) ?></th>
+                                <th<?= $date !== null && isset($holidays[$date->format('Y-m-d')]) ? ' class="holiday-head" title="' . escape_html($holidays[$date->format('Y-m-d')]) . '"' : '' ?>><?= $date === null ? '' : escape_html($weekdayNames[(int) $date->format('N')]) ?></th>
                             <?php endfor; ?>
                             <th rowspan="2">Observación</th>
                         </tr>
                         <tr>
                             <?php for ($column = 0; $column < 10; $column++): ?>
                                 <?php $date = $pageDates[$column] ?? null; ?>
-                                <th><?= $date === null ? '' : escape_html($date->format('d/m')) ?></th>
+                                <th<?= $date !== null && isset($holidays[$date->format('Y-m-d')]) ? ' class="holiday-head"' : '' ?>><?= $date === null ? '' : escape_html($date->format('d/m')) ?></th>
                             <?php endfor; ?>
                         </tr>
                     </thead>
@@ -282,10 +300,14 @@ if (($_GET['export'] ?? null) === 'csv') {
                                             : null;
                                         $entry = $day === null ? '' : format_month_clock($day['entry']);
                                         $exit = $day === null ? '' : format_month_clock($day['exit']);
-                                        $isAbsent = $employee !== null && $date !== null && $entry === '' && $exit === ''
-                                            && $date->format('Y-m-d') < $todayText && $date->format('Y-m-d') >= $employee['created'];
+                                        $dateKey = $date === null ? '' : $date->format('Y-m-d');
+                                        $holidayName = $dateKey !== '' ? ($holidays[$dateKey] ?? null) : null;
+                                        $hasMarks = $entry !== '' || $exit !== '';
+                                        $isHoliday = $employee !== null && $holidayName !== null;
+                                        $isAbsent = $employee !== null && $date !== null && !$hasMarks && !$isHoliday
+                                            && $dateKey < $todayText && $dateKey >= $employee['created'];
                                     ?>
-                                    <td class="time-cell<?= $isAbsent ? ' absent-cell' : '' ?>"><?php if ($isAbsent): ?>A<?php elseif ($entry !== '' || $exit !== ''): ?><?= escape_html($entry) ?><?= $entry !== '' && $exit !== '' ? ' / ' : '' ?><?= escape_html($exit) ?><?php endif; ?></td>
+                                    <td class="time-cell<?= $isAbsent ? ' absent-cell' : '' ?><?= $isHoliday ? ' holiday-cell' : '' ?>"<?= $isHoliday ? ' title="' . escape_html($holidayName) . '"' : '' ?>><?php if ($hasMarks): ?><?= escape_html($entry) ?><?= $entry !== '' && $exit !== '' ? ' / ' : '' ?><?= escape_html($exit) ?><?php elseif ($isHoliday): ?>Feriado<?php elseif ($isAbsent): ?>A<?php endif; ?></td>
                                 <?php endfor; ?>
                                 <td class="observation-cell"><?= $employee === null ? '' : escape_html(observation_text($observations[$employee['id']] ?? [], $pageLower, $pageUpper)) ?></td>
                             </tr>

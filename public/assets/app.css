@@ -146,6 +146,7 @@ tr:last-child td { border-bottom: 0; }
 .status-complete { color: #28543a; background: #e8f3ea; }
 .status-progress { color: #735113; background: #fff3d7; }
 .status-pending { color: #5c6670; background: #eef1f3; }
+.status-holiday { color: #26456f; background: #e8eef7; }
 
 .table-wrap table { min-width: 690px; }
 .action-link { width: auto; min-height: 34px; padding: 7px 11px; font-size: .85rem; }

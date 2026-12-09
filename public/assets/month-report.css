@@ -168,3 +168,11 @@
 .absent-cell { font-weight: 700; text-align: center; }
 
 .report-table .observation-cell { font-size: 8px; line-height: 1.25; vertical-align: top; }
+
+/* Feriados: se distinguen de las ausencias (A) */
+.report-table .holiday-cell { background: #e8eef7; color: #26456f; font-weight: 700; text-align: center; font-size: 10px; }
+.report-table .holiday-head { background: #dbe5f3; }
+@media print {
+    .report-table .holiday-cell { font-size: 5.6pt; }
+    .report-table .holiday-cell, .report-table .holiday-head { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
