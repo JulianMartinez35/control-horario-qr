@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/app/auth.php';
 require_once dirname(__DIR__) . '/app/holidays.php';
+require_once dirname(__DIR__) . '/app/vacations.php';
 
 start_app_session();
 $user = current_user();
@@ -172,6 +173,9 @@ if ($employee !== null && $from !== null && $to !== null && $error === null) {
         // Feriados del período: no tienen horas previstas, así que ni suman ni descuentan.
         $holidays = holidays_for_range($fromText, $toText);
 
+        // Vacaciones aprobadas (por legajo): ni suman ni descuentan horas.
+        $vacationDates = vacations_for_range($fromText, $toText)[$employeeKey] ?? [];
+
         $absenceStatement = $pdo->prepare(
             "SELECT absence_date FROM absences
              WHERE employee_id = :employee_id AND status = 'approved' AND absence_date BETWEEN :from_date AND :to_date"
@@ -224,6 +228,22 @@ if ($employee !== null && $from !== null && $to !== null && $error === null) {
             // Una justificación solo anula las horas previstas si ese día no hubo fichaje (si vino, es una novedad).
             $isAbsent = isset($approvedAbsences[$date]) && $attendance === null;
             $holidayName = $holidays[$date] ?? null;
+
+            // Vacaciones: prevalecen sobre el fichaje. La administración lo corrige después y se pagan esos días.
+            if ($isWorkDay && $holidayName === null && isset($vacationDates[$date])) {
+                $rows[] = [
+                    'date' => $cursor,
+                    'entry' => $attendance['entry_at'] ?? null,
+                    'exit' => $attendance['exit_at'] ?? null,
+                    'worked' => null,
+                    'expected' => 0,
+                    'balance' => null,
+                    'extra' => 0,
+                    'note' => $attendance === null ? 'Vacaciones' : 'Vacaciones (hay fichaje cargado: revisar)',
+                    'schedule' => $schedule['name'],
+                ];
+                continue;
+            }
             $expected = $isWorkDay && !$isAbsent && $holidayName === null ? $schedule['expected'] : 0;
 
             if ($attendance === null && $expected === 0) {

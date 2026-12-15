@@ -172,7 +172,10 @@
 /* Feriados: se distinguen de las ausencias (A) */
 .report-table .holiday-cell { background: #e8eef7; color: #26456f; font-weight: 700; text-align: center; font-size: 10px; }
 .report-table .holiday-head { background: #dbe5f3; }
+/* Vacaciones aprobadas (se distinguen de feriados y ausencias) */
+.report-table .vacation-cell { background: #e6f4ea; color: #1e5b34; font-weight: 700; text-align: center; font-size: 8px; overflow: hidden; }
 @media print {
     .report-table .holiday-cell { font-size: 5.6pt; }
+    .report-table .vacation-cell { font-size: 5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .report-table .holiday-cell, .report-table .holiday-head { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

@@ -25,6 +25,7 @@ $username = '';
 $password = '';
 $formScheduleId = '';
 $formPayDay = '';
+$formLegajo = '';
 $formActive = true;
 $editingEmployeeId = null;
 $formEmployeeId = '';
@@ -48,9 +49,16 @@ if ($requestMethod === 'POST') {
     $payDay = $formPayDay === ''
         ? null
         : filter_var($formPayDay, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 31]]);
+    // Legajo: texto (conserva los ceros adelante, ej. 001). Vacío = sin legajo.
+    $formLegajo = trim((string) ($_POST['legajo'] ?? ''));
+    $legajo = $formLegajo === ''
+        ? null
+        : (preg_match('/^[A-Za-z0-9._-]{1,20}$/', $formLegajo) === 1 ? $formLegajo : false);
 
     if (!csrf_token_is_valid($_POST['csrf_token'] ?? null)) {
         $error = 'El formulario venció. Actualizá la página e intentá de nuevo.';
+    } elseif ($legajo === false) {
+        $error = 'El legajo solo puede tener letras, números, punto o guion (hasta 20 caracteres).';
     } elseif (($formIsEdit && $editingEmployeeId === null)
         || $fullName === '' || $username === '' || strlen($fullName) > 150 || strlen($username) > 80
         || ($formIsEdit && $password !== '' && strlen($password) < 8)
@@ -81,7 +89,7 @@ if ($requestMethod === 'POST') {
                         $update = $pdo->prepare(
                             'UPDATE employees
                              SET full_name = :full_name, username = :username, schedule_id = :schedule_id,
-                                 pay_day = :pay_day, active = :active
+                                 pay_day = :pay_day, legajo = :legajo, active = :active
                              WHERE id = :id'
                         );
                         $update->execute([
@@ -89,6 +97,7 @@ if ($requestMethod === 'POST') {
                             'username' => $username,
                             'schedule_id' => $scheduleId,
                             'pay_day' => $payDay,
+                            'legajo' => $legajo,
                             'active' => $formActive ? 1 : 0,
                             'id' => $editingEmployeeId,
                         ]);
@@ -96,7 +105,7 @@ if ($requestMethod === 'POST') {
                         $update = $pdo->prepare(
                             'UPDATE employees
                              SET full_name = :full_name, username = :username, password_hash = :password_hash,
-                                 schedule_id = :schedule_id, pay_day = :pay_day, active = :active
+                                 schedule_id = :schedule_id, pay_day = :pay_day, legajo = :legajo, active = :active
                              WHERE id = :id'
                         );
                         $update->execute([
@@ -105,6 +114,7 @@ if ($requestMethod === 'POST') {
                             'password_hash' => password_hash($password, PASSWORD_DEFAULT),
                             'schedule_id' => $scheduleId,
                             'pay_day' => $payDay,
+                            'legajo' => $legajo,
                             'active' => $formActive ? 1 : 0,
                             'id' => $editingEmployeeId,
                         ]);
@@ -143,8 +153,8 @@ if ($requestMethod === 'POST') {
                 $pdo->beginTransaction();
                 try {
                     $insert = $pdo->prepare(
-                        'INSERT INTO employees (full_name, username, password_hash, schedule_id, pay_day)
-                         VALUES (:full_name, :username, :password_hash, :schedule_id, :pay_day)'
+                        'INSERT INTO employees (full_name, legajo, username, password_hash, schedule_id, pay_day)
+                         VALUES (:full_name, :legajo, :username, :password_hash, :schedule_id, :pay_day)'
                     );
                     $insert->execute([
                         'full_name' => $fullName,
@@ -152,6 +162,7 @@ if ($requestMethod === 'POST') {
                         'password_hash' => password_hash($password, PASSWORD_DEFAULT),
                         'schedule_id' => $scheduleId,
                         'pay_day' => $payDay,
+                        'legajo' => $legajo,
                     ]);
                     $newEmployeeId = (int) $pdo->lastInsertId();
 
@@ -185,7 +196,9 @@ if ($requestMethod === 'POST') {
         } catch (PDOException $exception) {
             error_log($exception->getMessage());
             $error = (string) $exception->getCode() === '23000'
-                ? 'Ese nombre de usuario ya está en uso. Elegí otro.'
+                ? (str_contains($exception->getMessage(), 'legajo')
+                    ? 'Ese legajo ya está asignado a otro empleado.'
+                    : 'Ese nombre de usuario ya está en uso. Elegí otro.')
                 : 'No se pudo guardar el empleado. Revisá la conexión con la base de datos.';
         } catch (Throwable $exception) {
             error_log($exception->getMessage());
@@ -221,7 +234,7 @@ try {
         'SELECT id, name, expected_minutes_per_day FROM schedules WHERE active = 1 ORDER BY id'
     )->fetchAll();
     $employees = $pdo->query(
-        'SELECT e.id, e.full_name, e.username, e.active, e.pay_day,
+        'SELECT e.id, e.full_name, e.legajo, e.username, e.active, e.pay_day,
                 COALESCE(h.schedule_id, e.schedule_id) AS assigned_schedule_id,
                 s.name AS schedule_name
          FROM employees e
@@ -253,6 +266,7 @@ if ($formIsEdit && $editingEmployeeId !== null) {
                 $formScheduleId = (string) $employee['assigned_schedule_id'];
                 $formActive = (int) $employee['active'] === 1;
                 $formPayDay = $employee['pay_day'] === null ? '' : (string) $employee['pay_day'];
+                $formLegajo = (string) ($employee['legajo'] ?? '');
             }
             break;
         }
@@ -285,6 +299,7 @@ function format_minutes(int $minutes): string
         <p><a href="index.php">Volver al inicio</a></p>
         <h1>Empleados</h1>
         <p class="page-subtitle">Administrá los datos de acceso y el estado de cada cuenta.</p>
+        <p><a href="vacations_sync.php">Vacaciones y legajos</a></p>
 
         <?php if ($success !== null): ?>
             <p role="status"><?= escape_html((string) $success) ?></p>
@@ -303,6 +318,11 @@ function format_minutes(int $minutes): string
                 <p>
                     <label for="full_name">Nombre y apellido</label><br>
                     <input id="full_name" name="full_name" autocomplete="name" maxlength="150" required value="<?= escape_html($fullName) ?>">
+                </p>
+                <p>
+                    <label for="legajo">Legajo</label><br>
+                    <input id="legajo" name="legajo" autocomplete="off" maxlength="20" value="<?= escape_html($formLegajo) ?>">
+                    <small>Es el mismo número que tiene en el sistema de vacaciones (ej. 001, con los ceros). Sirve para traer sus vacaciones.</small>
                 </p>
                 <p>
                     <label for="username">Usuario para ingresar</label><br>
@@ -350,12 +370,13 @@ function format_minutes(int $minutes): string
                 <div class="table-wrap">
                 <table>
                     <thead>
-                        <tr><th>Nombre</th><th>Usuario</th><th>Horario</th><th>Cobra el</th><th>Estado</th><th>Acción</th></tr>
+                        <tr><th>Nombre</th><th>Legajo</th><th>Usuario</th><th>Horario</th><th>Cobra el</th><th>Estado</th><th>Acción</th></tr>
                     </thead>
                     <tbody>
                         <?php foreach ($employees as $employee): ?>
                             <tr>
                                 <td><?= escape_html($employee['full_name']) ?></td>
+                                <td><?= $employee['legajo'] === null ? '—' : escape_html((string) $employee['legajo']) ?></td>
                                 <td><?= escape_html($employee['username']) ?></td>
                                 <td><?= escape_html($employee['schedule_name']) ?></td>
                                 <td><?= $employee['pay_day'] === null ? '—' : (int) $employee['pay_day'] ?></td>

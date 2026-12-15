@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/app/auth.php';
 require_once dirname(__DIR__) . '/app/holidays.php';
+require_once dirname(__DIR__) . '/app/vacations.php';
 
 start_app_session();
 $user = current_user();
@@ -71,22 +72,31 @@ try {
 
 $selectedWeekday = (int) (new DateTimeImmutable($selectedDate))->format('N');
 $holidayName = holidays_for_range($selectedDate, $selectedDate)[$selectedDate] ?? null;
+$vacationsToday = vacations_for_range($selectedDate, $selectedDate);
 foreach ($employees as $index => $employee) {
     $extraMinutes = null;
-    if ($employee['worked_minutes'] !== null) {
-        $scheduleDays = $workDaysBySchedule[(int) $employee['schedule_id']] ?? [];
-        // Sin días configurados se asume lunes a viernes.
-        $isWorkDay = $scheduleDays === [] ? $selectedWeekday <= 5 : isset($scheduleDays[$selectedWeekday]);
+    $scheduleDays = $workDaysBySchedule[(int) $employee['schedule_id']] ?? [];
+    // Sin días configurados se asume lunes a viernes.
+    $isWorkDay = $scheduleDays === [] ? $selectedWeekday <= 5 : isset($scheduleDays[$selectedWeekday]);
+    // Vacaciones aprobadas: prevalecen sobre el fichaje y no suman ni descuentan horas.
+    $onVacation = $isWorkDay && $holidayName === null && isset($vacationsToday[(int) $employee['id']][$selectedDate]);
+    if ($employee['worked_minutes'] !== null && !$onVacation) {
         $expectedMinutes = $isWorkDay && $holidayName === null ? (int) $employee['expected_minutes_per_day'] : 0;
         $extraMinutes = max(0, (int) $employee['worked_minutes'] - $expectedMinutes);
     }
     $employees[$index]['extra_minutes'] = $extraMinutes;
+    $employees[$index]['on_vacation'] = $onVacation;
 }
 
+$onVacationCount = 0;
 $withEntry = 0;
 $withExit = 0;
 $withoutEntry = 0;
 foreach ($employees as $employee) {
+    if ($employee['on_vacation']) {
+        $onVacationCount++;
+        continue;
+    }
     if ($employee['entry_at'] !== null) {
         $withEntry++;
     } elseif ($holidayName === null) {
@@ -117,7 +127,7 @@ if (($_GET['export'] ?? null) === 'csv') {
     foreach ($employees as $employee) {
         $hasEntry = $employee['entry_at'] !== null;
         $hasExit = $employee['exit_at'] !== null;
-        $status = !$hasEntry ? ($holidayName !== null ? 'Feriado' : 'Sin entrada') : ($hasExit ? 'Completa' : 'En curso');
+        $status = $employee['on_vacation'] ? 'Vacaciones' : (!$hasEntry ? ($holidayName !== null ? 'Feriado' : 'Sin entrada') : ($hasExit ? 'Completa' : 'En curso'));
 
         $row = [
             $selectedDate,
@@ -630,6 +640,7 @@ function format_attendance_duration(?int $minutes): string
             <div class="summary-card">Con entrada <strong><?= $withEntry ?></strong></div>
             <div class="summary-card">Con salida <strong><?= $withExit ?></strong></div>
             <div class="summary-card">Sin entrada <strong><?= $withoutEntry ?></strong></div>
+            <?php if ($onVacationCount > 0): ?><div class="summary-card">De vacaciones <strong><?= $onVacationCount ?></strong></div><?php endif; ?>
             <?php if ($holidayName !== null): ?><div class="summary-card">Feriado <strong><?= escape_html($holidayName) ?></strong></div><?php endif; ?>
         </div>
 
@@ -653,6 +664,10 @@ function format_attendance_duration(?int $minutes): string
                                 $isHolidayWithoutEntry = !$hasEntry && $holidayName !== null;
                                 $status = $isHolidayWithoutEntry ? 'Feriado' : (!$hasEntry ? 'Sin entrada' : ($hasExit ? 'Completa' : 'En curso'));
                                 $statusClass = $isHolidayWithoutEntry ? 'status-holiday' : (!$hasEntry ? 'status-pending' : ($hasExit ? 'status-complete' : 'status-progress'));
+                                if ($employee['on_vacation']) {
+                                    $status = 'Vacaciones';
+                                    $statusClass = 'status-holiday';
+                                }
                             ?>
                             <tr>
                                 <td><?= escape_html($employee['full_name']) ?><?= (int) $employee['active'] === 1 ? '' : ' (inactivo)' ?></td>
